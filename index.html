@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Запуск ПК</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            background: #121212;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .card {
+            background: #1e1e1e;
+            padding: 30px;
+            border-radius: 16px;
+            text-align: center;
+            width: 300px;
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border: 1px solid #333;
+            background: #2c2c2c;
+            color: #fff;
+            font-size: 16px;
+            box-sizing: border-box;
+            text-align: center;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            margin-top: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #fff;
+            background: #2ea44f;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        button:disabled { background: #555; }
+        #status { margin-top: 15px; font-size: 14px; color: #aaa; }
+        .link { margin-top: 18px; font-size: 12px; color: #666; cursor: pointer; text-decoration: underline; }
+        #box { display: none; margin-top: 12px; border-top: 1px solid #333; padding-top: 10px; }
+        textarea { width: 100%; height: 45px; background: #2c2c2c; color: #0f0; border: 1px solid #444; margin-top: 8px; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>Управление ПК</h2>
+    <input type="password" id="passInput" placeholder="Введите пароль">
+    <button id="powerBtn" onclick="sendPower()">ВКЛЮЧИТЬ ПК</button>
+    <div id="status">Готов к работе</div>
+
+    <div class="link" onclick="document.getElementById('box').style.display='block'">Зашифровать токен</div>
+    <div id="box">
+        <input type="text" id="tIn" placeholder="Ваш ghp_... токен">
+        <input type="text" id="pIn" placeholder="Придумайте пароль">
+        <button style="background:#007bff; padding:8px; font-size:14px;" onclick="makeCipher()">Получить шифр</button>
+        <textarea id="cOut" readonly placeholder="Скопируйте это в ENCRYPTED_TOKEN"></textarea>
+    </div>
+</div>
+
+<script>
+    // ВСТАВЬТЕ СЮДА РЕЗУЛЬТАТ ШИФРОВАНИЯ:
+    const ENCRYPTED_TOKEN = "VlhCb2p0dwJpBQRWOHJ+QHJZBnhiAnAoBWJwRmdjYVJlagFnCwsQWw==";
+    const GIST_ID = "051a619bde65011b66a8b3de667dec18";
+
+    const statusEl = document.getElementById('status');
+    const btnEl = document.getElementById('powerBtn');
+    const passEl = document.getElementById('passInput');
+
+    if (localStorage.getItem('pc_pass')) passEl.value = localStorage.getItem('pc_pass');
+
+    function xorText(str, key) {
+        let out = '';
+        for (let i = 0; i < str.length; i++) {
+            out += String.fromCharCode(str.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+        }
+        return out;
+    }
+
+    function makeCipher() {
+        const t = document.getElementById('tIn').value.trim();
+        const p = document.getElementById('pIn').value.trim();
+        if (t && p) document.getElementById('cOut').value = btoa(xorText(t, p));
+    }
+
+    async function sendPower() {
+        const pass = passEl.value;
+        let token = "";
+        try { token = xorText(atob(ENCRYPTED_TOKEN), pass); } catch (e) {}
+
+        if (!token.startsWith("ghp_")) {
+            statusEl.style.color = "#ff4d4d";
+            statusEl.innerText = "Неверный пароль!";
+            return;
+        }
+
+        localStorage.setItem('pc_pass', pass);
+        btnEl.disabled = true;
+        statusEl.style.color = "#ffc107";
+        statusEl.innerText = "Отправка...";
+
+        const host = ["api", "github", "com"].join(".");
+        const apiUrl = "https" + "://" + host + "/gists/" + GIST_ID;
+
+        try {
+            const res = await fetch(apiUrl, {
+                method: 'PATCH',
+                headers: {
+                    'Authorization': 'Bearer ' + token,
+                    'Accept': 'application/vnd.github+json',
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    files: { "state.json": { content: JSON.stringify({ power: 1 }) } }
+                })
+            });
+
+            if (res.ok) {
+                statusEl.style.color = "#2ea44f";
+                statusEl.innerText = "Готово! ПК запускается.";
+            } else {
+                statusEl.style.color = "#ff4d4d";
+                statusEl.innerText = "Ошибка GitHub: " + res.status;
+            }
+        } catch (e) {
+            statusEl.style.color = "#ff4d4d";
+            statusEl.innerText = "Нет связи!";
+        }
+        setTimeout(() => { btnEl.disabled = false; }, 3000);
+    }
+</script>
+</body>
+</html>
